@@ -3,6 +3,9 @@
 See `README.md` for local setup. This file is the authoritative guide for
 coding agents working on this **Symfony 8.2** application (Dutch-language
 ticketing storefront, EasyAdmin backoffice, door scanner and register/kassa).
+Keep this file up to date: whenever your changes affect any workflow, route,
+firewall, command, convention, architecture detail, or environment variable
+documented here, update `AGENTS.md` in the same task.
 
 ---
 
@@ -27,7 +30,7 @@ bin/console debug:router | debug:container | cache:clear | assets:install
 
 ```
 src/
-  Command/            # Console commands (app:user:create, app:orders:complete, ...)
+  Command/            # Console commands (app:user:create, app:user:change-password, app:orders:complete, ...)
   Controller/         # Storefront, API and dev-preview controllers
     Admin/            # EasyAdmin CRUD controllers and dashboard
     Register/         # Register (kassa) app, session based
@@ -37,7 +40,7 @@ src/
   DTO/                # Request DTOs (validation) and *Response DTOs
   Entity/ Enum/       # Doctrine entities and PHP enums
   Event/              # Domain events (OrderCreatedEvent, OrderCompletedEvent, ...)
-  EventListener/      # Listeners (OrderFulfilmentListener, OrderHistoryListener, TokenRefreshRateLimitListener)
+  EventListener/      # Listeners (ApiRateLimitListener, OrderFulfilmentListener, OrderHistoryListener, TokenRefreshRateLimitListener)
   Exception/          # Domain exceptions
   Form/               # Symfony forms
   Message/ MessageHandler/   # Messenger messages and handlers
@@ -47,7 +50,7 @@ src/
   Service/            # Business logic
   Twig/               # Twig extensions; Components/ holds Live Components
   Webhook/            # Mollie request parser and consumer
-templates/            # Twig (HTML, email, PDF, register/, scanner/)
+templates/            # Twig (HTML, email, PDF, customer/, components/, register/, scanner/)
 tests/                # PHPUnit, mirrors src/
 translations/         # messages.nl.yaml
 config/               # services.yaml (env bindings), packages/
@@ -136,12 +139,13 @@ plain text, blank lines start paragraphs). Seeded by `Version20261107120000` and
 
 ### Firewalls
 - `main`: protects the EasyAdmin backoffice (`ADMIN_HOST`).
+- `scanner`: session `form_login` for the door-scanner app (`SCANNER_HOST`, own `context`, login throttling).
+- `register`: session `form_login` for the kassa app (`REGISTER_HOST`, own `context`, login throttling). Both `scanner` and `register` route `access_denied_url` back to their login page (`no_access` alert) when an authenticated user lacks the required role.
 - `secure_api`: JWT for the register/check-in `/api` endpoints. Public storefront
   `/api` routes (coupon validation, available events) need no login. Any new
   JWT-only route must be added to the `secure_api` pattern in
   `config/packages/security.yaml`, otherwise it falls through to `main`, the JWT is
   ignored and the request redirects to the login form.
-- `register`: session `form_login` for the kassa app (host-matched, see Register app).
 - `customer`: passwordless customer login.
 - `ROLE_SUPER_ADMIN` inherits `ROLE_ADMIN` and is the only role that may open the
   Users admin (`UserCrudController`, `#[IsGranted('ROLE_SUPER_ADMIN')]`; passwords are
@@ -153,6 +157,7 @@ plain text, blank lines start paragraphs). Seeded by `Version20261107120000` and
 - Create users with `bin/console app:user:create` (prompts for email, name, hidden
   password and roles; `--role` is repeatable and skips the role prompt, e.g.
   `--role=ROLE_CHECK_IN`; `ROLE_SUPER_ADMIN` is allowed too and is the only way to create one).
+  Change an existing user's password interactively with `bin/console app:user:change-password <email>`.
   The old API-key authentication was removed.
 
 ### Register JWT API (`ROLE_REGISTER`)
@@ -201,13 +206,17 @@ Definitions live in `config/packages/rate_limiter.yaml`: `/api/login`
 (`login_throttling` on the `login` firewall), `/api/validate-coupon`
 (`limiter.validate_coupon`, enforced in `CartApiController`), `/api/token/refresh`
 (`limiter.token_refresh`, enforced by `TokenRefreshRateLimitListener` on
-`kernel.request` since gesdinet/jwt-refresh-token-bundle has no hook of its own).
+`kernel.request` since gesdinet/jwt-refresh-token-bundle has no hook of its own),
+and `limiter.api` (120 req/min across every `/api/*` route, enforced by
+`ApiRateLimitListener` keyed by user or IP).
 
 ### HTTP security headers
 `nelmio/security-bundle` (`config/packages/nelmio_security.yaml`) sets
 `X-Frame-Options`, `X-Content-Type-Options: nosniff` and `Referrer-Policy`. The CSP
 is **report-only**, tuned to the CDNs/inline scripts still in use (Tailwind CDN on
-the error pages, Font Awesome CDN, jsDelivr, `unsafe-inline`). Do not switch it to
+the error pages, Font Awesome CDN, jsDelivr, `unsafe-inline`), plus
+`MERCURE_PUBLIC_ORIGIN` in `connect-src` and New Relic endpoints (browser RUM
+auto-instrumentation is disabled in `docker/newrelic.ini`). Do not switch it to
 `enforce` without first checking the report-only violations.
 
 ---
@@ -218,8 +227,8 @@ the error pages, Font Awesome CDN, jsDelivr, `unsafe-inline`). Do not switch it 
 - No Tailwind Play CDN (it compiled in the browser and left slow mobile pages
   unstyled). `assets/tailwind/app.css` is compiled by `symfonycasts/tailwind-bundle`
   (standalone CLI v3.4.17, no Node) using `tailwind.config.js`, linked via
-  `asset('tailwind/app.css')` from `templates/base.html.twig` and
-  `templates/scanner/base.html.twig`.
+  `asset('tailwind/app.css')` from `templates/base.html.twig`,
+  `templates/scanner/base.html.twig` and `templates/register/base.html.twig`.
 - Dev: run `bin/console tailwind:build --watch` (dev throws if it was never built).
   Deploy: `tailwind:build --minify` before `asset-map:compile` (already in `docker-entrypoint.sh`).
 - Only the `content` paths in `tailwind.config.js` are scanned: a class built in a JS
@@ -232,6 +241,8 @@ the error pages, Font Awesome CDN, jsDelivr, `unsafe-inline`). Do not switch it 
   installs `gcompat libstdc++` because the v3 binary is glibc-only.
 
 ### Scanner app (`SCANNER_HOST`)
+- `ScannerController` lists shows returned by `EventRepository::findScannable()`
+  (events ending or starting from 1 day ago onwards, soonest first).
 - Below Tailwind `md` (768px) the scan screen (`/`) is scan-only: compact header,
   stats, scan panel. The screen picker, recent-scans sidebar and order popup use
   `max-md:hidden` (kept in the DOM so Stimulus targets resolve).
@@ -242,6 +253,17 @@ the error pages, Font Awesome CDN, jsDelivr, `unsafe-inline`). Do not switch it 
 - `/scanners` (`ROLE_CHECK_IN`, F4) shows the Code 128 programming barcodes of the
   active `BarcodeScannerType`; types and payloads are edited in EasyAdmin under
   Scanbalie. Do not seed manufacturer command strings.
+- **Live sync (Mercure):** `CheckInBroadcaster` publishes `checked_in` (on door
+  scans and `CheckInController` calls) and `stats_changed` (when
+  `OrderCancellationService` or `OrderRebookingService` voids or moves tickets) to
+  topic `https://reserveringen.ilgrigio.nl/scanner/check-ins` when
+  `MERCURE_ENABLED=1` (best-effort; errors are logged so a hub outage never fails a
+  scan or cancellation). `GET /events/{id}/mercure-token` sets a 1-hour HttpOnly
+  subscriber cookie (`MERCURE_COOKIE_NAME`) for Mercure 1.0 (`protocol_version: '1.0'`),
+  and `scanner--live` (`assets/controllers/scanner/live_controller.js`) subscribes
+  over `EventSource` backed up by `GET /events/{id}/stats` polling (60 s with
+  Mercure, 10 s without). Local `compose.yaml` runs the hub (`Dockerfile.mercure`,
+  port `3000`).
 
 ### Register (kassa) app (`REGISTER_HOST`)
 - **Shell:** own host (`register_host` parameter), mirroring the scanner.
@@ -251,11 +273,11 @@ the error pages, Font Awesome CDN, jsDelivr, `unsafe-inline`). Do not switch it 
   (session `form_login`, own `context`, login throttling) is declared before `main`;
   `access_control` needs `ROLE_REGISTER` except login, manifest and service worker.
 - Because the firewall matches on host only, JWT `/api/*` endpoints are not reachable
-  here: the sale UI must use session `register_*` controllers that call
-  `RegisterOrderService`/`CheckoutService` directly.
+  here: the sale UI uses `RegisterEventPicker` (`RegisterOrderService`) directly.
 - **Assets:** templates in `templates/register/` (`base`, `layout` with scanner-style
-  masthead and tab menu, `login`, `index`, `sw.js.twig`); importmap entrypoint
-  `register` (`assets/register/app.js`, Turbo); Stimulus controllers in
+  masthead and tab menu, `login`, `index`, `orders`, `coupons`, `order_tickets`,
+  `pagination`, `sw.js.twig`); importmap entrypoint `register`
+  (`assets/register/app.js`, Turbo); Stimulus controllers in
   `assets/controllers/register/` (`register--*`). Both paths are in `tailwind.config.js`.
 - **Live Components** (`src/Twig/Components/`) answer on every host under
   `/_components`, so each must carry its own `#[IsGranted]`; the host-matched
@@ -263,13 +285,20 @@ the error pages, Font Awesome CDN, jsDelivr, `unsafe-inline`). Do not switch it 
 - **Kassa screen** (`register_index`, `/`): `RegisterEventPicker`. Left half =
   category select + name search + all upcoming shows of the category
   (`EventRepository::findForRegister`, no pagination, stock pools as pills) and a
-  refresh button; selecting a show fills the right half, still a placeholder for the
-  sale logic.
-- **Orders** (`/bestellingen`): `RegisterOrderTable` (search LiveProp +
-  `symfony/ux-pagination` via `ComponentWithPaginationTrait`, theme
+  refresh button. Selecting a show opens the right-half sale panel: required
+  `Voornaam`, `Achternaam`, `Woonplaats` and optional `Notitie`; non-disabled ticket
+  types with `−`/`+` buttons, numeric inputs and pool chips (`hide_quantity: true`);
+  discount menu (`Groepskorting` via `REGISTER_GROUP_DISCOUNT_PERCENT`, custom
+  `Percentage`, or `Vast bedrag`); and `Opslaan` (deduplicated via `formKey`,
+  creates a completed cash `Order.source = register` via `RegisterOrderService`,
+  shows a confirmation banner with a `Tickets printen` link, and dispatches
+  `register-tickets:open` so `register--tickets-opener` opens `register_order_tickets`
+  in a new tab or falls back to the current tab).
+- **Orders** (`/bestellingen`): `RegisterOrderTable` (search LiveProp + refresh
+  button + `symfony/ux-pagination` via `ComponentWithPaginationTrait`, theme
   `register/pagination.html.twig`, fed by `OrderRepository::createListQueryBuilder`).
-  Notes modal; cancel via `OrderCancellationService`; resend mail by dispatching
-  `OrderCompletedEvent`.
+  Shows order note tooltips; offers notes modal, cancel via
+  `OrderCancellationService`, and resend mail by dispatching `OrderCompletedEvent`.
   - "Download tickets" opens `register_order_tickets` (`/bestellingen/{n}/tickets`,
     new tab): standalone print sheet (order summary + one QR per valid ticket,
     `inline-block` cells with `break-inside: avoid`, 12 per A4 page) that calls
@@ -278,11 +307,15 @@ the error pages, Font Awesome CDN, jsDelivr, `unsafe-inline`). Do not switch it 
   - "Omboeken" opens a modal (`OrderRebookingService`): pick another upcoming show of
     the same category; ticket types auto-map by normalised name and can be changed.
     Tickets keep their codes and prices, snapshots move to the new show, stock is
-    released and re-taken.
+    released and re-taken, and an optional `Nieuwe bevestigingsmail versturen`
+    checkbox (default on when the order has an email) re-dispatches
+    `OrderCompletedEvent`.
 - **Coupons** (`/kortingscodes`): `RegisterCouponTable`, same pattern
-  (`CouponRepository::createListQueryBuilder`); the row menu only offers "Ongeldig
-  maken" (confirm modal, sets `active = false`, one-way like the API).
-- Tests: `tests/Controller/Register/RegisterTest.php` (host from `REGISTER_HOST`,
+  (`CouponRepository::createListQueryBuilder`, search + refresh); the row menu only
+  offers "Ongeldig maken" (confirm modal, sets `active = false`, one-way like the API).
+- Tests under `tests/Controller/Register/`: `RegisterTest.php`,
+  `RegisterEventPickerTest.php`, `RegisterOrdersTest.php`, `RegisterCouponsTest.php`,
+  `RegisterRebookTest.php`, `RegisterTicketSheetTest.php` (host from `REGISTER_HOST`,
   firewall name `register`).
 
 ### Dev-only previews
@@ -341,7 +374,7 @@ shapes in docblocks.
 
 ### Messenger queues
 - `async`, `email` and `failed` transports share the `messenger_messages` table, distinguished by `queue_name`.
-- Order mail is the `email` transport. Run `bin/console messenger:consume email -vv` (add `async` if used). Local `.env` sets `MESSENGER_EMAIL_TRANSPORT_DSN=sync://` (inline sending); a Doctrine DSN queues instead.
+- Order mail is the `email` transport. Run `bin/console messenger:consume email -vv` (add `async` if used). `.env` defaults `MESSENGER_EMAIL_TRANSPORT_DSN` to `doctrine://default?queue_name=email` (use `sync://` for inline sending; `config/packages/test/messenger.yaml` forces `sync://sync` in `test`).
 - Failures retry five times with exponential backoff (5 min start, 1 h cap), then move to `failed`. Successful messages are removed.
 - Inspect with `messenger:stats`, `messenger:failed:show|retry|remove`.
 - Keep `auto_setup: false` in production; change the schema with Doctrine migrations.
@@ -372,7 +405,7 @@ shapes in docblocks.
 
 ## Environment Variables
 
-Configured through `.env`, `.env.dev`, `.env.test`.
+Configured through `.env` (with uncommitted local overrides in `.env.local`).
 
 | Variable | Description |
 |---|---|
@@ -400,8 +433,14 @@ Configured through `.env`, `.env.dev`, `.env.test`.
 | `REGISTER_GROUP_DISCOUNT_PERCENT` | Percentage of the kassa "Groepskorting" button (default `10`) |
 | `ORDER_RESERVATION_TTL_MINUTES` | How long an unpaid web order holds stock (default `30`) |
 | `MESSENGER_TRANSPORT_DSN` | `async` queue, e.g. `doctrine://default?queue_name=async` |
-| `MESSENGER_EMAIL_TRANSPORT_DSN` | `email` transport: `sync://` sends inline, a Doctrine DSN queues |
+| `MESSENGER_EMAIL_TRANSPORT_DSN` | `email` transport: Doctrine queue in `.env` (`doctrine://default?queue_name=email`), or `sync://` for inline sending |
 | `MESSENGER_FAILED_TRANSPORT_DSN` | Exhausted messages, e.g. `doctrine://default?queue_name=failed` |
+| `MERCURE_ENABLED` | `1` enables publishing scanner check-in updates to Mercure (`0` default in `services.yaml`) |
+| `MERCURE_URL` | Internal Mercure hub publish URL (e.g. `http://localhost:3000/.well-known/mercure`) |
+| `MERCURE_PUBLIC_URL` | Public Mercure URL browsers subscribe to (sibling/same domain as `SCANNER_HOST` for the cookie) |
+| `MERCURE_PUBLIC_ORIGIN` | Origin of `MERCURE_PUBLIC_URL` allowlisted in CSP `connect-src` (default `'self'`) |
+| `MERCURE_COOKIE_NAME` | Subscriber cookie name (unset in prod for `__Secure-mercure_access_token`; prefix-less for local HTTP) |
+| `MERCURE_JWT_SECRET` / `MERCURE_JWT_ISSUER` | Shared HS256 secret and `iss` claim matching the Mercure hub |
 | `NEW_RELIC_LICENSE_KEY` | Read by the PHP APM agent in `Dockerfile.web`/`Dockerfile.messenger` (empty = idle) |
 | `NEW_RELIC_APP_NAME` | Application name (distinct name for the messenger container) |
 | `NEW_RELIC_LOG_LEVEL` | Minimum level forwarded to New Relic Logs (`DEBUG`..`EMERGENCY`, default `WARNING`) |
