@@ -13,9 +13,9 @@
         .brand-caption { color: #fff1df; font-size: 13px; margin: 0; }
         .content { background-color: #ffffff; border: 1px solid #eadfd1; max-width: 720px; padding: 28px; }
         .title { color: #34272a; font-size: 21px; font-weight: bold; margin: 0 0 10px; }
-        .code-wrap { margin: 24px 0; text-align: center; }
-        .code { background-color: #fff1df; border-left: 4px solid #c62828; color: #a91f24; display: inline-block; font-family: 'Courier New', monospace; font-size: 34px; font-weight: bold; letter-spacing: 8px; padding: 14px 22px; -webkit-user-select: all; user-select: all; }
-        .hint { color: #6b5b5e; font-size: 13px; margin: 0 0 6px; }
+        .code-wrap { margin: 24px auto 12px; }
+        .code { background-color: #fff1df; border-left: 4px solid #c62828; color: #a91f24; font-family: 'Courier New', monospace; font-size: 34px; font-weight: bold; letter-spacing: 8px; padding: 14px 22px; -webkit-user-select: all; user-select: all; }
+        .hint { color: #6b5b5e; font-size: 13px; margin: 0 0 6px; text-align: left; }
     </style>
 </head>
 <body>
@@ -41,8 +41,10 @@
                     <td class="content">
                         <p class="title">Log in om je tickets te downloaden</p>
                         <p>Vul deze code in op de inlogpagina:</p>
-                        <div class="code-wrap"><span class="code">{{ code }}</span></div>
-                        <p class="hint" style="text-align: center;">Tik op de code om hem te selecteren en te kopiëren.</p>
+                        <table class="code-wrap" align="center" cellpadding="0" cellspacing="0" border="0" role="presentation">
+                            <tr><td class="code">{{ code }}</td></tr>
+                        </table>
+                        <p class="hint">Tik op de code om hem te selecteren en te kopiëren.</p>
                         <p class="hint">De code is {{ ttl_minutes }} minuten geldig en kan maar één keer worden gebruikt.</p>
                         <p class="hint">Heb je geen inlogcode aangevraagd? Dan kun je deze e-mail negeren.</p>
                     </td>
