@@ -208,7 +208,11 @@ Definitions live in `config/packages/rate_limiter.yaml`: `/api/login`
 (`limiter.token_refresh`, enforced by `TokenRefreshRateLimitListener` on
 `kernel.request` since gesdinet/jwt-refresh-token-bundle has no hook of its own),
 and `limiter.api` (120 req/min across every `/api/*` route, enforced by
-`ApiRateLimitListener` keyed by user or IP).
+`ApiRateLimitListener` keyed by user or IP). Checkout is limited outside `/api` by
+`limiter.checkout_ip` (5 / 30 min) and `limiter.checkout_email` (3 / 30 min) in
+`TicketingController::processCheckout`, before the checkout token is consumed, so
+unpaid orders can't hold a show's stock (keyed on `getClientIp()`, so `TRUSTED_PROXIES`
+must be right).
 
 ### HTTP security headers
 `nelmio/security-bundle` (`config/packages/nelmio_security.yaml`) sets

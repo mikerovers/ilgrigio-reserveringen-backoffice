@@ -31,10 +31,12 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -59,6 +61,10 @@ final class TicketingController extends AbstractController
         private int $maxTicketsPerOrder,
         private float $taxRate,
         private OrderNoteRecorder $orderNoteRecorder,
+        #[Autowire(service: 'limiter.checkout_ip')]
+        private RateLimiterFactory $checkoutIpLimiter,
+        #[Autowire(service: 'limiter.checkout_email')]
+        private RateLimiterFactory $checkoutEmailLimiter,
     ) {
     }
 
@@ -298,7 +304,6 @@ final class TicketingController extends AbstractController
 
             return $this->redirectToRoute('app_checkout');
         }
-        $session->remove('checkout_token');
 
         $violations = $this->validator->validate($checkout);
         if (count($violations) > 0) {
@@ -308,6 +313,17 @@ final class TicketingController extends AbstractController
 
             return $this->redirectToRoute('app_checkout');
         }
+
+        // A checkout holds stock until payment or the reservation TTL. Limit it per
+        // client and per email so nobody can hold a show's capacity with unpaid orders.
+        // Before the token is consumed, so a rate-limited customer can retry later.
+        if (!$this->checkoutAllowed($request, $checkout->email)) {
+            $this->logger->warning('Checkout rate limited', ['ip' => $request->getClientIp()]);
+            $this->addFlash('error', 'Te veel reserveringen in korte tijd. Probeer het over een half uur opnieuw.');
+
+            return $this->redirectToRoute('app_checkout');
+        }
+        $session->remove('checkout_token');
 
         $cartItems = $session->get('cart_items', []);
         if ($cartItems === []) {
@@ -470,6 +486,14 @@ final class TicketingController extends AbstractController
             'payment_status' => $paymentStatus,
             'payment_info' => $paymentInfo,
         ]);
+    }
+
+    private function checkoutAllowed(Request $request, string $email): bool
+    {
+        $byIp = $this->checkoutIpLimiter->create((string) $request->getClientIp())->consume();
+        $byEmail = $this->checkoutEmailLimiter->create(mb_strtolower(trim($email)))->consume();
+
+        return $byIp->isAccepted() && $byEmail->isAccepted();
     }
 
     private function dropSessionCoupon(SessionInterface $session): void
