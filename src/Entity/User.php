@@ -20,6 +20,9 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[UniqueEntity(fields: ['email'], message: 'A user with this email address already exists.')]
 class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
+    /** Shared by CreateUserCommand, ChangeUserPasswordCommand and UserCrudController. */
+    public const MIN_PASSWORD_LENGTH = 8;
+
     #[ORM\Id]
     #[ORM\Column(type: UuidType::NAME, unique: true)]
     public Uuid $id;

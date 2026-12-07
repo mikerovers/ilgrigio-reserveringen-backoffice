@@ -22,7 +22,6 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 )]
 final class CreateUserCommand extends Command
 {
-    private const MIN_PASSWORD_LENGTH = 8;
     private const MAX_PASSWORD_ATTEMPTS = 3;
 
     /** @var list<string> */
@@ -187,8 +186,8 @@ HELP);
     {
         for ($attempt = 1; $attempt <= self::MAX_PASSWORD_ATTEMPTS; ++$attempt) {
             $password = (string) $io->askHidden('Password');
-            if (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
-                $io->warning(sprintf('The password must be at least %d characters long.', self::MIN_PASSWORD_LENGTH));
+            if (mb_strlen($password) < User::MIN_PASSWORD_LENGTH) {
+                $io->warning(sprintf('The password must be at least %d characters long.', User::MIN_PASSWORD_LENGTH));
                 continue;
             }
 

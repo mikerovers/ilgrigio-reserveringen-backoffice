@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Entity\User;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -20,8 +21,6 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 )]
 final class ChangeUserPasswordCommand extends Command
 {
-    private const MIN_PASSWORD_LENGTH = 8;
-
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly UserPasswordHasherInterface $passwordHasher,
@@ -55,8 +54,8 @@ HELP);
         }
 
         $plainPassword = (string) $io->askHidden('New password');
-        if (mb_strlen($plainPassword) < self::MIN_PASSWORD_LENGTH) {
-            $io->error(sprintf('The password must be at least %d characters long.', self::MIN_PASSWORD_LENGTH));
+        if (mb_strlen($plainPassword) < User::MIN_PASSWORD_LENGTH) {
+            $io->error(sprintf('The password must be at least %d characters long.', User::MIN_PASSWORD_LENGTH));
 
             return Command::FAILURE;
         }

@@ -31,8 +31,6 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 #[IsGranted('ROLE_SUPER_ADMIN')]
 class UserCrudController extends AbstractCrudController
 {
-    private const MIN_PASSWORD_LENGTH = 8;
-
     public function __construct(
         private readonly UserPasswordHasherInterface $passwordHasher,
     ) {
@@ -82,11 +80,11 @@ class UserCrudController extends AbstractCrudController
                 'mapped' => false,
                 'attr' => ['autocomplete' => 'new-password'],
                 'constraints' => $pageName === Crud::PAGE_NEW
-                    ? [new NotBlank(), new Length(min: self::MIN_PASSWORD_LENGTH)]
-                    : [new Length(min: self::MIN_PASSWORD_LENGTH)],
+                    ? [new NotBlank(), new Length(min: User::MIN_PASSWORD_LENGTH)]
+                    : [new Length(min: User::MIN_PASSWORD_LENGTH)],
             ])
             ->setHelp($pageName === Crud::PAGE_NEW
-                ? sprintf('At least %d characters.', self::MIN_PASSWORD_LENGTH)
+                ? sprintf('At least %d characters.', User::MIN_PASSWORD_LENGTH)
                 : 'Leave empty to keep the current password.');
         yield VenueDateTimeField::new('createdAt')->onlyOnDetail();
         yield VenueDateTimeField::new('updatedAt')->onlyOnDetail();

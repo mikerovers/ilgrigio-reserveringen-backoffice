@@ -138,7 +138,7 @@ plain text, blank lines start paragraphs). Seeded by `Version20261107120000` and
 ## Authentication and API
 
 ### Firewalls
-- `main`: protects the EasyAdmin backoffice (`ADMIN_HOST`).
+- `main`: protects the EasyAdmin backoffice (`ADMIN_HOST`; login throttled 5 / 15 min like `scanner` and `register`).
 - `scanner`: session `form_login` for the door-scanner app (`SCANNER_HOST`, own `context`, login throttling).
 - `register`: session `form_login` for the kassa app (`REGISTER_HOST`, own `context`, login throttling). Both `scanner` and `register` route `access_denied_url` back to their login page (`no_access` alert) when an authenticated user lacks the required role.
 - `secure_api`: JWT for the register/check-in `/api` endpoints. Public storefront
@@ -158,6 +158,8 @@ plain text, blank lines start paragraphs). Seeded by `Version20261107120000` and
   password and roles; `--role` is repeatable and skips the role prompt, e.g.
   `--role=ROLE_CHECK_IN`; `ROLE_SUPER_ADMIN` is allowed too and is the only way to create one).
   Change an existing user's password interactively with `bin/console app:user:change-password <email>`.
+  The minimum password length lives in one place, `User::MIN_PASSWORD_LENGTH` (used by
+  `CreateUserCommand`, `ChangeUserPasswordCommand` and `UserCrudController`).
   The old API-key authentication was removed.
 
 ### Register JWT API (`ROLE_REGISTER`)
