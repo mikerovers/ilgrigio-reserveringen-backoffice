@@ -12,7 +12,7 @@ use App\Repository\TicketRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Door check-in for tickets, replacing Tickera's attendance handling.
+ * Door check-in for tickets.
  *
  * Admission is decided by a single guarded UPDATE in TicketRepository, so
  * concurrent scanners cannot admit the same ticket twice.

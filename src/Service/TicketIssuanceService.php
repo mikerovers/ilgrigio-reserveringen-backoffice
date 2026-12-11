@@ -10,9 +10,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Mints tickets when an order reaches the COMPLETED state, replacing the
- * external Tickera ticket API. One Ticket row is created per unit of each line
- * item, carrying event-name/datetime snapshots so a scanned or re-rendered
+ * Mints tickets when an order reaches the COMPLETED state. One Ticket row is
+ * created per unit of each line item, carrying event-name/datetime snapshots so
+ * a scanned or re-rendered
  * ticket is stable even if the event is later edited.
  */
 final class TicketIssuanceService
