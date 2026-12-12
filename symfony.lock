@@ -140,6 +140,9 @@
             "bin/phpunit"
         ]
     },
+    "sensiolabs/minify-bundle": {
+        "version": "v1.3.1"
+    },
     "squizlabs/php_codesniffer": {
         "version": "3.13",
         "recipe": {

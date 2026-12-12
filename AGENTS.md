@@ -240,6 +240,14 @@ auto-instrumentation is disabled in `docker/newrelic.ini`). Do not switch it to
 - Only the `content` paths in `tailwind.config.js` are scanned: a class built in a JS
   string must appear literally in source (no `${PREFIX}:text-sm`), and a class that
   only lives in database content (e.g. event `disabledReason` HTML) must go in `safelist`.
+- **Minification:** `sensiolabs/minify-bundle` minifies AssetMapper CSS/JS during
+  `asset-map:compile`. The bundle is registered for `prod` only (`config/bundles.php`,
+  config in `config/packages/sensiolabs_minify.yaml` under `when@prod`), so dev keeps
+  serving readable assets. `Dockerfile.web` installs the pinned `minify` binary
+  (`MINIFY_VERSION`) into `/usr/local/bin` and the bundle finds it on PATH
+  (`local_binary: auto`); prod never downloads it at runtime. To test locally, put a
+  `minify` binary on PATH, `rm -rf var/cache/prod` (prod does not track config changes)
+  and run `APP_ENV=prod bin/console asset-map:compile`. Vendor assets are skipped by default.
 - Error pages in `templates/bundles/TwigBundle/Exception` deliberately keep the CDN
   so they never depend on the asset map.
 - macOS may kill the downloaded binary (exit 137):

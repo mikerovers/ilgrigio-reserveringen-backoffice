@@ -32,6 +32,18 @@ RUN cd /tmp \
 # PHP-FPM must pass the container environment to workers so the agent sees NEW_RELIC_* vars
 RUN printf '%s\n' '[www]' 'clear_env = no' > /usr/local/etc/php-fpm.d/zz-clear-env.conf
 
+# Minify binary used by sensiolabs/minify-bundle during asset-map:compile (static Go binary, prod only).
+# The bundle finds it on PATH (local_binary: auto); it never downloads at runtime in prod.
+ARG MINIFY_VERSION=v2.25.0
+RUN case "$(uname -m)" in \
+        x86_64) MINIFY_ARCH=amd64 ;; \
+        aarch64) MINIFY_ARCH=arm64 ;; \
+        *) echo "Unsupported architecture for minify: $(uname -m)" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL "https://github.com/tdewolff/minify/releases/download/${MINIFY_VERSION}/minify_linux_${MINIFY_ARCH}.tar.gz" \
+        | tar xz -C /usr/local/bin minify \
+    && minify --version
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 ENV COMPOSER_ALLOW_SUPERUSER=1 \

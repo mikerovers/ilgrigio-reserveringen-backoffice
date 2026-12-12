@@ -1,0 +1,7 @@
+# Minifies the AssetMapper CSS/JS during `asset-map:compile`. The bundle is registered for
+# prod only (config/bundles.php) so dev keeps serving readable assets.
+when@prod:
+    sensiolabs_minify:
+        minify:
+            # Binary comes from the image (Dockerfile.web) and is found on PATH.
+            local_binary: auto
